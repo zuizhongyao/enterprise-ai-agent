@@ -1,0 +1,99 @@
+{
+  "name": "EAI-物流异常预警",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "minutes", "minutesInterval": 30 }
+          ]
+        }
+      },
+      "name": "每30分钟触发",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8000/api/logistics/analyze",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "question", "value": "检测物流异常" },
+            { "name": "auto_create_tickets", "value": "true" },
+            { "name": "save_report", "value": "false" }
+          ]
+        },
+        "options": {
+          "retry": { "retryOnFail": true, "maxTries": 3, "waitBetweenTries": 1000 }
+        }
+      },
+      "name": "调用异常检测",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true },
+          "conditions": [
+            {
+              "id": "has-delay",
+              "leftValue": "={{ $json.data.delayed_orders.length }}",
+              "rightValue": 0,
+              "operator": { "type": "number", "operation": "gt" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "存在延迟订单?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json.data;\nconst orders = d.delayed_orders.map(o => o.order_no).join(', ');\nreturn [{ json: { message: `⚠️ 检测到 ${d.delayed_orders.length} 个延迟订单：${orders}，已创建 ${d.tickets_created} 个工单`, level: 'warning' } }];"
+      },
+      "name": "生成预警消息",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8000/api/manager/analyze",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "question", "value": "物流异常预警通知" },
+            { "name": "save_report", "value": "false" }
+          ]
+        },
+        "options": {}
+      },
+      "name": "通知负责人(示例)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1100, 200]
+    }
+  ],
+  "connections": {
+    "每30分钟触发": { "main": [[{ "node": "调用异常检测", "type": "main", "index": 0 }]] },
+    "调用异常检测": { "main": [[{ "node": "存在延迟订单?", "type": "main", "index": 0 }]] },
+    "存在延迟订单?": {
+      "main": [
+        [{ "node": "生成预警消息", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "生成预警消息": { "main": [[{ "node": "通知负责人(示例)", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

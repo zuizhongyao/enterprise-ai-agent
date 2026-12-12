@@ -1,0 +1,52 @@
+{
+  "name": "EAI-财务日报",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "cronExpression", "expression": "0 18 * * *" }
+          ]
+        }
+      },
+      "name": "每天18:00触发",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8000/api/finance/analyze",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "question", "value": "生成今日财务日报" },
+            { "name": "save_report", "value": "true" }
+          ]
+        },
+        "options": {
+          "retry": { "retryOnFail": true, "maxTries": 3, "waitBetweenTries": 2000 }
+        }
+      },
+      "name": "调用财务分析",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nreturn [{ json: { status: data.success, report: data.data?.ai_analysis?.summary || '', saved: true } }];"
+      },
+      "name": "处理结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "每天18:00触发": { "main": [[{ "node": "调用财务分析", "type": "main", "index": 0 }]] },
+    "调用财务分析": { "main": [[{ "node": "处理结果", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

@@ -1,0 +1,52 @@
+{
+  "name": "EAI-运营日报",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "cronExpression", "expression": "30 18 * * *" }
+          ]
+        }
+      },
+      "name": "每天18:30触发",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8000/api/operations/analyze",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "question", "value": "生成今日部门运营日报" },
+            { "name": "save_report", "value": "true" }
+          ]
+        },
+        "options": {
+          "retry": { "retryOnFail": true, "maxTries": 3, "waitBetweenTries": 2000 }
+        }
+      },
+      "name": "调用运营分析",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst d = data.data;\nreturn [{ json: { total: d.total_tasks, completion_rate: d.completion_rate + '%', overdue: d.overdue_tasks, summary: d.ai_analysis?.summary || '' } }];"
+      },
+      "name": "整理日报数据",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "每天18:30触发": { "main": [[{ "node": "调用运营分析", "type": "main", "index": 0 }]] },
+    "调用运营分析": { "main": [[{ "node": "整理日报数据", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}
